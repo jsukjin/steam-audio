@@ -1,0 +1,1235 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Steam Audio Core의 전체 코드 흐름, 파일 분류, 설계 이유와 학습 경로">
+  <title>Steam Audio Core — Code Flow &amp; Class Reference</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #08111a;
+      --surface: #0d1823;
+      --surface-2: #122130;
+      --surface-3: #172a3c;
+      --text: #e9f2f8;
+      --muted: #9db0bf;
+      --faint: #6f8494;
+      --border: #24394a;
+      --green: #7ee787;
+      --cyan: #56d4dd;
+      --blue: #58a6ff;
+      --orange: #f2a65a;
+      --pink: #ff7b9c;
+      --purple: #c79bff;
+      --yellow: #e9d66b;
+      --shadow: 0 18px 50px rgba(0, 0, 0, .28);
+      --radius: 16px;
+      --sidebar: 260px;
+      --content: 1120px;
+    }
+
+    html[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f5f8fa;
+      --surface: #ffffff;
+      --surface-2: #eef4f7;
+      --surface-3: #e4edf2;
+      --text: #182530;
+      --muted: #506575;
+      --faint: #6c7f8d;
+      --border: #cad8e1;
+      --green: #15803d;
+      --cyan: #087f8c;
+      --blue: #0969da;
+      --orange: #b45309;
+      --pink: #c0265e;
+      --purple: #7e22ce;
+      --yellow: #8a6900;
+      --shadow: 0 18px 50px rgba(35, 55, 70, .12);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--blue) 13%, transparent), transparent 27rem),
+        radial-gradient(circle at 88% 8%, color-mix(in srgb, var(--green) 10%, transparent), transparent 25rem),
+        var(--bg);
+      color: var(--text);
+      font-family: Inter, Pretendard, "Noto Sans KR", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.7;
+      word-break: keep-all;
+    }
+
+    button, input { font: inherit; }
+    a { color: var(--blue); text-underline-offset: 3px; }
+    code {
+      padding: .13em .38em;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface-2);
+      color: var(--cyan);
+      font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+      font-size: .9em;
+    }
+
+    .skip-link {
+      position: fixed;
+      left: 12px;
+      top: -80px;
+      z-index: 100;
+      padding: 9px 14px;
+      border-radius: 8px;
+      background: var(--blue);
+      color: white;
+      transition: top .2s ease;
+    }
+    .skip-link:focus { top: 12px; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: var(--sidebar) minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      padding: 26px 18px;
+      border-right: 1px solid var(--border);
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      backdrop-filter: blur(18px);
+      overflow-y: auto;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      margin: 0 6px 22px;
+      color: var(--text);
+      text-decoration: none;
+      font-weight: 800;
+      letter-spacing: -.02em;
+    }
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 37px;
+      height: 37px;
+      border: 1px solid color-mix(in srgb, var(--cyan) 45%, var(--border));
+      border-radius: 11px;
+      background: linear-gradient(145deg, color-mix(in srgb, var(--cyan) 22%, var(--surface)), var(--surface-2));
+      color: var(--cyan);
+      box-shadow: inset 0 0 20px color-mix(in srgb, var(--cyan) 10%, transparent);
+    }
+
+    .nav-label {
+      margin: 20px 9px 8px;
+      color: var(--faint);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+    .nav { display: grid; gap: 4px; }
+    .nav a {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 14px;
+      transition: background .15s ease, color .15s ease, transform .15s ease;
+    }
+    .nav a:hover, .nav a.active {
+      background: var(--surface-3);
+      color: var(--text);
+      transform: translateX(2px);
+    }
+    .nav-index {
+      width: 21px;
+      color: var(--faint);
+      font-family: "Cascadia Code", Consolas, monospace;
+      font-size: 11px;
+    }
+
+    .sidebar-footer {
+      display: grid;
+      gap: 8px;
+      margin-top: 24px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+    .theme-button {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--surface-2);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .revision { color: var(--faint); font-size: 11px; line-height: 1.5; }
+
+    main {
+      width: min(100%, calc(var(--content) + 96px));
+      margin: 0 auto;
+      padding: 48px clamp(24px, 5vw, 72px) 110px;
+    }
+
+    .hero {
+      position: relative;
+      overflow: hidden;
+      padding: clamp(28px, 6vw, 62px);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      background:
+        linear-gradient(135deg, color-mix(in srgb, var(--blue) 10%, transparent), transparent 45%),
+        linear-gradient(315deg, color-mix(in srgb, var(--green) 9%, transparent), transparent 42%),
+        var(--surface);
+      box-shadow: var(--shadow);
+    }
+    .hero::after {
+      content: "";
+      position: absolute;
+      right: -80px;
+      bottom: -130px;
+      width: 320px;
+      height: 320px;
+      border: 1px solid color-mix(in srgb, var(--cyan) 25%, transparent);
+      border-radius: 50%;
+      box-shadow: 0 0 0 45px color-mix(in srgb, var(--cyan) 3%, transparent), 0 0 0 90px color-mix(in srgb, var(--blue) 2%, transparent);
+    }
+    .eyebrow {
+      position: relative;
+      z-index: 1;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+      color: var(--green);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .eyebrow::before {
+      content: "";
+      width: 24px;
+      height: 2px;
+      background: currentColor;
+    }
+    h1, h2, h3 { line-height: 1.25; letter-spacing: -.035em; }
+    h1 {
+      position: relative;
+      z-index: 1;
+      max-width: 760px;
+      margin: 0;
+      font-size: clamp(38px, 6vw, 74px);
+    }
+    .hero p {
+      position: relative;
+      z-index: 1;
+      max-width: 720px;
+      margin: 24px 0 0;
+      color: var(--muted);
+      font-size: clamp(16px, 2vw, 20px);
+    }
+    .hero-meta {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 26px;
+    }
+    .chip {
+      padding: 5px 10px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--surface-2) 88%, transparent);
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    section { margin-top: 76px; }
+    .section-head {
+      display: grid;
+      grid-template-columns: 56px minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+      margin-bottom: 24px;
+    }
+    .section-num {
+      display: grid;
+      place-items: center;
+      width: 52px;
+      height: 52px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface);
+      color: var(--green);
+      font-family: "Cascadia Code", Consolas, monospace;
+      font-weight: 800;
+    }
+    h2 { margin: 0 0 7px; font-size: clamp(26px, 3vw, 38px); }
+    .section-intro { margin: 0; color: var(--muted); }
+
+    .principle {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-top: 26px;
+    }
+    .principle-card, .panel, .category, .study-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      box-shadow: 0 7px 26px rgba(0, 0, 0, .08);
+    }
+    .principle-card { padding: 20px; }
+    .principle-card b { display: block; margin-bottom: 8px; color: var(--text); }
+    .principle-card p { margin: 0; color: var(--muted); font-size: 14px; }
+    .accent-direct { border-top: 3px solid var(--blue); }
+    .accent-reflection { border-top: 3px solid var(--purple); }
+    .accent-path { border-top: 3px solid var(--orange); }
+
+    .pipeline {
+      overflow-x: auto;
+      padding: 22px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+    }
+    .pipeline svg { display: block; min-width: 900px; width: 100%; height: auto; }
+    .pipeline .box { fill: var(--surface-2); stroke: var(--border); stroke-width: 1.5; }
+    .pipeline .box-main { fill: color-mix(in srgb, var(--blue) 11%, var(--surface-2)); stroke: var(--blue); }
+    .pipeline .box-data { fill: color-mix(in srgb, var(--purple) 10%, var(--surface-2)); stroke: var(--purple); }
+    .pipeline .box-dsp { fill: color-mix(in srgb, var(--green) 10%, var(--surface-2)); stroke: var(--green); }
+    .pipeline text { fill: var(--text); font-family: Inter, Pretendard, sans-serif; font-size: 13px; }
+    .pipeline .small { fill: var(--muted); font-size: 10px; }
+    .pipeline .line { fill: none; stroke: var(--faint); stroke-width: 1.6; marker-end: url(#arrow); }
+
+    .compare {
+      display: grid;
+      grid-template-columns: 1fr;
+      align-items: stretch;
+      gap: 12px;
+      margin-top: 22px;
+    }
+    .panel { padding: 23px; }
+    .panel h3 { margin: 0 0 10px; font-size: 20px; }
+    .panel p { margin: 0; color: var(--muted); }
+    .compare-arrow { display: grid; place-items: center; color: var(--green); font-size: 28px; }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .filter-button {
+      padding: 7px 12px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--muted);
+      cursor: pointer;
+      transition: .15s ease;
+    }
+    .filter-button:hover, .filter-button.active {
+      border-color: var(--blue);
+      background: color-mix(in srgb, var(--blue) 12%, var(--surface));
+      color: var(--text);
+    }
+
+    .categories { display: grid; gap: 15px; }
+    .category { overflow: clip; }
+    .category[hidden] { display: none; }
+    .category summary {
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr) auto;
+      gap: 14px;
+      align-items: center;
+      padding: 20px 22px;
+      cursor: pointer;
+      list-style: none;
+    }
+    .category summary::-webkit-details-marker { display: none; }
+    .category summary::after { content: "+"; color: var(--faint); font-size: 22px; }
+    .category[open] summary::after { content: "−"; }
+    .category-icon {
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      color: var(--category-color, var(--cyan));
+      font-weight: 900;
+    }
+    .category-title { font-size: 18px; font-weight: 800; }
+    .category-sub { margin-top: 2px; color: var(--muted); font-size: 13px; }
+    .category-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(260px, .75fr);
+      gap: 22px;
+      padding: 0 22px 24px 80px;
+      border-top: 1px solid var(--border);
+    }
+    .category-copy { padding-top: 20px; }
+    .category-copy h3, .file-box h3 { margin: 0 0 10px; font-size: 15px; color: var(--category-color, var(--cyan)); }
+    .category-copy p { margin: 0 0 13px; color: var(--muted); font-size: 14px; }
+    .reason-list { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
+    .reason-list li + li { margin-top: 7px; }
+    .file-box {
+      margin-top: 20px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface-2);
+    }
+    .files { display: flex; flex-wrap: wrap; gap: 6px; }
+    .files code { color: var(--text); font-size: 11px; }
+    .flow-mini {
+      margin: 13px 0;
+      padding: 11px 13px;
+      border-left: 3px solid var(--category-color, var(--cyan));
+      background: color-mix(in srgb, var(--category-color, var(--cyan)) 6%, var(--surface-2));
+      color: var(--muted);
+      font-family: "Cascadia Code", Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.7;
+    }
+
+    .callout {
+      margin: 20px 0;
+      padding: 16px 18px;
+      border: 1px solid color-mix(in srgb, var(--orange) 40%, var(--border));
+      border-left: 4px solid var(--orange);
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--orange) 7%, var(--surface));
+      color: var(--muted);
+    }
+    .callout b { color: var(--orange); }
+
+    .thread-flow {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--border);
+    }
+    .thread { padding: 22px; background: var(--surface); }
+    .thread h3 { margin: 0 0 14px; font-size: 17px; }
+    .thread-step {
+      position: relative;
+      margin: 0 0 14px 10px;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .thread-step::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: .55em;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--thread-color, var(--blue));
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--thread-color, var(--blue)) 12%, transparent);
+    }
+
+    .roadmap {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      counter-reset: phase;
+    }
+    .study-card {
+      position: relative;
+      padding: 22px 22px 22px 72px;
+      counter-increment: phase;
+    }
+    .study-card::before {
+      content: counter(phase, decimal-leading-zero);
+      position: absolute;
+      left: 20px;
+      top: 22px;
+      color: var(--green);
+      font-family: "Cascadia Code", Consolas, monospace;
+      font-weight: 900;
+      font-size: 20px;
+    }
+    .study-card h3 { margin: 0 0 8px; font-size: 18px; }
+    .study-card p { margin: 0; color: var(--muted); font-size: 13px; }
+    .study-card .path { display: block; margin-top: 10px; color: var(--cyan); font-family: "Cascadia Code", Consolas, monospace; font-size: 11px; }
+
+    .resources {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    .resource {
+      display: block;
+      padding: 20px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface);
+      color: var(--text);
+      text-decoration: none;
+      transition: transform .15s ease, border-color .15s ease;
+    }
+    .resource:hover { transform: translateY(-2px); border-color: var(--blue); }
+    .resource b { display: block; margin-bottom: 7px; }
+    .resource span { color: var(--muted); font-size: 13px; }
+
+    .footer {
+      margin-top: 76px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+      color: var(--faint);
+      font-size: 12px;
+    }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar {
+        position: relative;
+        height: auto;
+        padding: 16px 20px;
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+      }
+      .brand { margin: 0; }
+      .nav-label, .nav, .revision { display: none; }
+      .sidebar-footer { position: absolute; right: 18px; top: 10px; margin: 0; padding: 0; border: 0; }
+      .theme-button { width: auto; gap: 10px; }
+      main { padding-top: 28px; }
+    }
+
+    @media (max-width: 760px) {
+      main { padding-inline: 16px; }
+      .principle, .thread-flow, .resources, .roadmap { grid-template-columns: 1fr; }
+      .compare { grid-template-columns: 1fr; }
+      .compare-arrow { transform: rotate(90deg); }
+      .category-body { grid-template-columns: 1fr; padding: 0 16px 18px; }
+      .category summary { padding: 16px; grid-template-columns: 42px minmax(0, 1fr) auto; }
+      .section-head { grid-template-columns: 42px minmax(0, 1fr); }
+      .section-num { width: 40px; height: 40px; border-radius: 11px; }
+      .hero { padding: 28px 22px; }
+    }
+
+    .principle-card[data-topic] {
+      cursor: pointer;
+      transition: transform .18s ease, border-color .18s ease, background .18s ease;
+    }
+    .principle-card[data-topic]:hover,
+    .principle-card[data-topic]:focus-visible {
+      transform: translateY(-2px);
+      border-color: var(--cyan);
+      outline: none;
+    }
+    .principle-card .open-hint {
+      display: inline-flex;
+      margin-top: 12px;
+      color: var(--cyan);
+      font-size: .78rem;
+      font-weight: 750;
+      letter-spacing: .02em;
+    }
+    .detail-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 14px;
+      padding: 9px 12px;
+      border: 1px solid color-mix(in srgb, var(--category-color, var(--cyan)) 50%, var(--border));
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--category-color, var(--cyan)) 9%, transparent);
+      color: var(--category-color, var(--cyan));
+      font: inherit;
+      font-size: .82rem;
+      font-weight: 750;
+      cursor: pointer;
+    }
+    .detail-link:hover { filter: brightness(1.18); }
+    .reference-shell {
+      display: grid;
+      grid-template-columns: minmax(190px, 230px) minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+    .reference-tabs {
+      position: sticky;
+      top: 24px;
+      display: grid;
+      gap: 7px;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      background: var(--surface);
+    }
+    .reference-tab {
+      width: 100%;
+      padding: 10px 11px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+      text-align: left;
+      font: inherit;
+      font-size: .82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .reference-tab:hover { background: var(--surface-2); color: var(--text); }
+    .reference-tab.active {
+      border-color: color-mix(in srgb, var(--topic-color, var(--cyan)) 55%, var(--border));
+      background: color-mix(in srgb, var(--topic-color, var(--cyan)) 12%, var(--surface));
+      color: var(--topic-color, var(--cyan));
+    }
+    .reference-content { min-width: 0; }
+    .topic-hero {
+      padding: 24px;
+      border: 1px solid color-mix(in srgb, var(--topic-color, var(--cyan)) 40%, var(--border));
+      border-radius: 18px;
+      background: linear-gradient(135deg, color-mix(in srgb, var(--topic-color, var(--cyan)) 13%, var(--surface)), var(--surface));
+    }
+    .topic-kicker { color: var(--topic-color, var(--cyan)); font-size: .76rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .topic-hero h3 { margin: 6px 0 8px; font-size: clamp(1.45rem, 2.6vw, 2rem); }
+    .topic-hero p { margin: 0; color: var(--muted); line-height: 1.75; }
+    .topic-flow {
+      display: flex;
+      align-items: stretch;
+      gap: 7px;
+      margin: 16px 0 20px;
+      overflow-x: auto;
+      padding: 2px 2px 10px;
+    }
+    .topic-flow-step {
+      flex: 1 0 128px;
+      display: grid;
+      place-items: center;
+      min-height: 62px;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: var(--surface-2);
+      text-align: center;
+      font-size: .78rem;
+      font-weight: 720;
+      line-height: 1.35;
+    }
+    .topic-flow-arrow { align-self: center; color: var(--topic-color, var(--cyan)); font-weight: 900; }
+    .detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .detail-note { padding: 16px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface); }
+    .detail-note h4 { margin: 0 0 7px; color: var(--text); }
+    .detail-note p, .detail-note li { color: var(--muted); font-size: .86rem; line-height: 1.65; }
+    .detail-note ul { margin: 0; padding-left: 18px; }
+    .class-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin: 24px 0 10px; }
+    .class-heading h3 { margin: 0; }
+    .class-heading span { color: var(--faint); font-size: .78rem; }
+    .class-list { display: grid; gap: 11px; }
+    .class-card { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
+    .class-card summary { display: grid; grid-template-columns: minmax(150px, .7fr) minmax(0, 1.3fr) auto; gap: 14px; align-items: center; padding: 16px; cursor: pointer; list-style: none; }
+    .class-card summary::-webkit-details-marker { display: none; }
+    .class-name { color: var(--topic-color, var(--cyan)); font: 760 .92rem ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .class-role { color: var(--muted); font-size: .82rem; line-height: 1.5; }
+    .class-toggle { color: var(--faint); transition: transform .18s ease; }
+    .class-card[open] .class-toggle { transform: rotate(45deg); }
+    .class-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 0 16px 17px; border-top: 1px solid var(--border); }
+    .class-body > div { padding-top: 14px; }
+    .class-body h4 { margin: 0 0 7px; font-size: .78rem; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
+    .class-body p, .class-body li { color: var(--muted); font-size: .82rem; line-height: 1.65; }
+    .class-body ul { margin: 0; padding-left: 18px; }
+    .method-list code { color: var(--text); }
+    .source-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .source-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--cyan);
+      background: var(--surface-2);
+      font: 700 .75rem ui-monospace, SFMono-Regular, Consolas, monospace;
+      text-decoration: none;
+    }
+    .source-link:hover { border-color: var(--cyan); }
+    .source-index { margin-top: 20px; padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+    .source-index h3 { margin: 0 0 5px; }
+    .source-index p { margin: 0 0 12px; color: var(--muted); font-size: .82rem; }
+    .source-file-grid { display: flex; flex-wrap: wrap; gap: 7px; }
+    .source-file-grid a { color: var(--cyan); font: 700 .73rem ui-monospace, SFMono-Regular, Consolas, monospace; text-decoration: none; border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; background: var(--surface-2); }
+    .source-file-grid a:hover { border-color: var(--cyan); }
+    .page-progress { position: fixed; z-index: 100; top: 0; left: 0; right: 0; height: 4px; background: var(--surface-2); }
+    .page-progress span { display: block; width: 0; height: 100%; background: var(--cyan); }
+    .page-rail { position: fixed; z-index: 99; top: 4px; right: 0; bottom: 0; width: 7px; background: color-mix(in srgb, var(--surface-2) 72%, transparent); }
+    .page-rail span { display: block; min-height: 28px; width: 100%; border-radius: 6px; background: color-mix(in srgb, var(--cyan) 78%, var(--text)); }
+
+    @media (max-width: 900px) {
+      .reference-shell { grid-template-columns: 1fr; }
+      .reference-tabs { position: static; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .reference-tab { text-align: center; }
+    }
+
+    @media (max-width: 620px) {
+      .reference-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .detail-grid, .class-body { grid-template-columns: 1fr; }
+      .class-card summary { grid-template-columns: 1fr auto; }
+      .class-role { grid-column: 1 / -1; grid-row: 2; }
+    }
+
+    @media print {
+      :root { color-scheme: light; }
+      body { background: white; color: #111; }
+      .layout { display: block; }
+      .sidebar, .toolbar, .theme-button, .reference-tabs { display: none; }
+      main { width: 100%; padding: 0; }
+      .hero, .panel, .category, .study-card, .resource, .pipeline { box-shadow: none; break-inside: avoid; }
+      .category:not([open]) .category-body { display: grid; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 이동</a>
+  <div class="layout">
+    <aside class="sidebar" aria-label="문서 목차">
+      <a class="brand" href="#top">
+        <span class="brand-mark">SA</span>
+        <span>Steam Audio Core</span>
+      </a>
+
+      <div class="nav-label">Architecture Guide</div>
+      <nav class="nav">
+        <a href="#mental-model"><span class="nav-index">01</span>핵심 구분</a>
+        <a href="#pipeline"><span class="nav-index">02</span>전체 파이프라인</a>
+        <a href="#architecture-map"><span class="nav-index">03</span>왜 이 순서인가</a>
+        <a href="#reference"><span class="nav-index">04</span>기능·클래스 상세</a>
+        <a href="#orchestration"><span class="nav-index">05</span>Thread와 데이터 전달</a>
+        <a href="#backend"><span class="nav-index">06</span>Backend 선택</a>
+        <a href="#roadmap"><span class="nav-index">07</span>추천 학습 순서</a>
+        <a href="#resources"><span class="nav-index">08</span>참고 자료</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="theme-button" type="button" id="themeToggle" aria-label="색상 모드 전환">
+          <span>Color mode</span><span id="themeIcon">◐</span>
+        </button>
+        <div class="revision">Local source 기준<br><code>ecce9cb</code> · 2026-08-12</div>
+      </div>
+    </aside>
+
+    <main id="main">
+      <header class="hero" id="top">
+        <div class="eyebrow">Source-first architecture map</div>
+        <h1>Steam Audio Core<br>코드 흐름 안내서</h1>
+        <p>수백 개의 파일을 이름순으로 읽지 않고, 외부 API에서 Scene·Simulation·DSP를 거쳐 최종 오디오가 만들어지는 순서로 이해하기 위한 독립형 가이드입니다.</p>
+        <div class="hero-meta">
+          <span class="chip">C API → Internal C++</span>
+          <span class="chip">Direct · Reflections · Pathing</span>
+          <span class="chip">CPU · SIMD · GPU</span>
+          <span class="chip">Tests · iTests · Benchmarks</span>
+        </div>
+      </header>
+
+      <section id="mental-model">
+        <div class="section-head">
+          <div class="section-num">01</div>
+          <div><h2>먼저 분리해서 볼 개념</h2><p class="section-intro">Steam Audio를 이해할 때 가장 흔히 섞이는 두 단계와 세 가지 전파 경로입니다.</p></div>
+        </div>
+
+        <div class="compare">
+          <div class="panel">
+            <h3 style="color:var(--purple)">Simulation</h3>
+            <p>Scene, source, listener, material을 사용해 음향 파라미터를 계산합니다. 결과는 감쇠값, EnergyField, IR, 경로 정보이며 계산량이 큽니다.</p>
+          </div>
+          <div class="compare-arrow" aria-hidden="true">→</div>
+          <div class="panel">
+            <h3 style="color:var(--green)">Effect</h3>
+            <p>Simulation 결과를 실제 PCM frame에 적용합니다. Audio thread에서 실행되므로 재할당과 blocking을 피해야 합니다.</p>
+          </div>
+        </div>
+
+        <div class="principle">
+          <article class="principle-card accent-direct" data-topic="direct" tabindex="0" role="button"><b style="color:var(--blue)">Direct</b><p>직접 경로의 거리 감쇠, 공기 흡수, 지향성, 차폐와 투과를 계산합니다.</p><span class="open-hint">코드 흐름 열기 →</span></article>
+          <article class="principle-card accent-reflection" data-topic="reflections" tabindex="0" role="button"><b style="color:var(--purple)">Reflections</b><p>Monte Carlo ray tracing 또는 baked data로 EnergyField와 Impulse Response를 만듭니다.</p><span class="open-hint">코드 흐름 열기 →</span></article>
+          <article class="principle-card accent-path" data-topic="pathing" tabindex="0" role="button"><b style="color:var(--orange)">Pathing</b><p>Probe visibility graph를 탐색하여 문, 코너, 복도를 거치는 우회 경로를 근사합니다.</p><span class="open-hint">코드 흐름 열기 →</span></article>
+        </div>
+
+        <div class="callout"><b>핵심:</b> <code>DirectSimulator</code>가 audio buffer를 처리하는 것이 아니며, <code>DirectEffect</code>가 ray tracing을 하는 것도 아닙니다. 계산과 적용을 분리해 읽어야 합니다.</div>
+      </section>
+
+      <section id="pipeline">
+        <div class="section-head">
+          <div class="section-num">02</div>
+          <div><h2>Scene에서 Speaker까지</h2><p class="section-intro">외부 engine 호출이 내부 자료형으로 바뀌고, 세 simulation 경로가 다시 DSP 단계에서 합쳐집니다.</p></div>
+        </div>
+
+        <div class="pipeline" aria-label="Steam Audio Core 전체 파이프라인">
+          <svg viewBox="0 0 1040 430" role="img" aria-labelledby="flowTitle flowDesc">
+            <title id="flowTitle">Steam Audio Core 전체 파이프라인</title>
+            <desc id="flowDesc">Engine에서 C API와 Scene을 거쳐 Direct, Reflections, Pathing Simulation이 실행되고 DSP Effect와 Spatial Rendering을 통해 출력되는 과정</desc>
+            <defs>
+              <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="context-stroke"/></marker>
+            </defs>
+
+            <rect class="box" x="20" y="34" rx="12" width="150" height="66"/>
+            <text x="95" y="61" text-anchor="middle">Engine Integration</text><text class="small" x="95" y="80" text-anchor="middle">Unreal · Unity · Middleware</text>
+            <rect class="box-main" x="220" y="34" rx="12" width="150" height="66"/>
+            <text x="295" y="61" text-anchor="middle">Public C API</text><text class="small" x="295" y="80" text-anchor="middle">phonon.h · api_*.cpp</text>
+            <rect class="box-main" x="420" y="34" rx="12" width="170" height="66"/>
+            <text x="505" y="61" text-anchor="middle">Context / Factory</text><text class="small" x="505" y="80" text-anchor="middle">lifetime · backend selection</text>
+            <rect class="box" x="640" y="34" rx="12" width="170" height="66"/>
+            <text x="725" y="61" text-anchor="middle">Scene / Geometry</text><text class="small" x="725" y="80" text-anchor="middle">Mesh · Material · BVH</text>
+            <rect class="box-main" x="860" y="34" rx="12" width="160" height="66"/>
+            <text x="940" y="61" text-anchor="middle">SimulationManager</text><text class="small" x="940" y="80" text-anchor="middle">orchestration</text>
+
+            <path class="line" d="M170 67 H220"/><path class="line" d="M370 67 H420"/><path class="line" d="M590 67 H640"/><path class="line" d="M810 67 H860"/>
+
+            <rect class="box" x="86" y="180" rx="12" width="190" height="72" style="stroke:var(--blue)"/>
+            <text x="181" y="209" text-anchor="middle">Direct Simulation</text><text class="small" x="181" y="230" text-anchor="middle">distance · air · occlusion</text>
+            <rect class="box" x="425" y="180" rx="12" width="190" height="72" style="stroke:var(--purple)"/>
+            <text x="520" y="209" text-anchor="middle">Reflection Simulation</text><text class="small" x="520" y="230" text-anchor="middle">rays · energy accumulation</text>
+            <rect class="box" x="764" y="180" rx="12" width="190" height="72" style="stroke:var(--orange)"/>
+            <text x="859" y="209" text-anchor="middle">Pathing Simulation</text><text class="small" x="859" y="230" text-anchor="middle">probe graph · A*</text>
+
+            <path class="line" d="M940 100 V140 H181 V180"/><path class="line" d="M940 100 V140 H520 V180"/><path class="line" d="M940 100 V180"/>
+
+            <rect class="box-data" x="86" y="302" rx="12" width="190" height="62"/>
+            <text x="181" y="329" text-anchor="middle">DirectSoundPath</text><text class="small" x="181" y="348" text-anchor="middle">scalar + band gains</text>
+            <rect class="box-data" x="425" y="302" rx="12" width="190" height="62"/>
+            <text x="520" y="326" text-anchor="middle">EnergyField → IR</text><text class="small" x="520" y="347" text-anchor="middle">FIR partition · Reverb</text>
+            <rect class="box-data" x="764" y="302" rx="12" width="190" height="62"/>
+            <text x="859" y="326" text-anchor="middle">Path Output</text><text class="small" x="859" y="347" text-anchor="middle">EQ · direction · SH</text>
+            <path class="line" d="M181 252 V302"/><path class="line" d="M520 252 V302"/><path class="line" d="M859 252 V302"/>
+
+            <rect class="box-dsp" x="300" y="392" rx="12" width="200" height="28"/>
+            <text x="400" y="411" text-anchor="middle">Direct / Indirect / Path Effect</text>
+            <rect class="box-dsp" x="560" y="392" rx="12" width="200" height="28"/>
+            <text x="660" y="411" text-anchor="middle">HRTF / Panning / Ambisonics</text>
+            <rect class="box-dsp" x="820" y="392" rx="12" width="150" height="28"/>
+            <text x="895" y="411" text-anchor="middle">AudioBuffer Out</text>
+            <path class="line" d="M181 364 V377 H400 V392"/><path class="line" d="M520 364 V377 H400 V392"/><path class="line" d="M859 364 V377 H400 V392"/>
+            <path class="line" d="M500 406 H560"/><path class="line" d="M760 406 H820"/>
+          </svg>
+        </div>
+      </section>
+
+      <section id="architecture-map">
+        <div class="section-head">
+          <div class="section-num">03</div>
+          <div><h2>왜 Public API 다음에 Scene이 나오는가</h2><p class="section-intro">파일 이름의 나열이 아니라, 소리가 처리되기 위해 반드시 준비되어야 하는 순서로 봅니다.</p></div>
+        </div>
+        <div class="pipeline" aria-label="Steam Audio 의존 관계">
+          <svg viewBox="0 0 1040 270" role="img" aria-labelledby="whyTitle whyDesc">
+            <title id="whyTitle">Public API에서 출력까지의 필수 의존 순서</title>
+            <desc id="whyDesc">외부 요청이 Context를 거쳐 Scene을 준비하고 Simulation, Acoustic Result, DSP와 Spatial Output으로 이어지는 구조</desc>
+            <defs><marker id="whyArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="context-stroke"/></marker></defs>
+            <rect class="box-main" x="20" y="70" rx="12" width="145" height="76"/><text x="92" y="99" text-anchor="middle">Public API</text><text class="small" x="92" y="122" text-anchor="middle">외부 요청 번역</text>
+            <rect class="box" x="190" y="70" rx="12" width="145" height="76"/><text x="262" y="99" text-anchor="middle">Context / Factory</text><text class="small" x="262" y="122" text-anchor="middle">수명 · 구현 선택</text>
+            <rect class="box" x="360" y="55" rx="12" width="155" height="106" style="stroke:var(--green)"/><text x="437" y="88" text-anchor="middle">Scene</text><text class="small" x="437" y="111" text-anchor="middle">geometry · material</text><text class="small" x="437" y="134" text-anchor="middle">ray 질문이 가능한 세계</text>
+            <rect class="box-main" x="540" y="70" rx="12" width="145" height="76"/><text x="612" y="99" text-anchor="middle">Simulation</text><text class="small" x="612" y="122" text-anchor="middle">전파 계산</text>
+            <rect class="box-data" x="710" y="70" rx="12" width="145" height="76"/><text x="782" y="99" text-anchor="middle">Acoustic Result</text><text class="small" x="782" y="122" text-anchor="middle">gain · IR · path</text>
+            <rect class="box-dsp" x="880" y="70" rx="12" width="145" height="76"/><text x="952" y="99" text-anchor="middle">DSP / Output</text><text class="small" x="952" y="122" text-anchor="middle">PCM · speaker · ears</text>
+            <path class="line" style="marker-end:url(#whyArrow)" d="M165 108H190"/><path class="line" style="marker-end:url(#whyArrow)" d="M335 108H360"/><path class="line" style="marker-end:url(#whyArrow)" d="M515 108H540"/><path class="line" style="marker-end:url(#whyArrow)" d="M685 108H710"/><path class="line" style="marker-end:url(#whyArrow)" d="M855 108H880"/>
+            <path d="M90 200H950" fill="none" stroke="var(--cyan)" stroke-width="2" stroke-dasharray="6 6"/><text x="520" y="230" text-anchor="middle" class="small">Foundation: math · container · thread · SIMD가 전 단계를 아래에서 공통 지원</text>
+          </svg>
+        </div>
+        <div class="compare">
+          <div class="panel"><h3 style="color:var(--green)">왜 Public API 다음에 Scene이 필요한가?</h3><p>Public API는 “이 source의 소리를 계산해 달라”는 요청만 전달합니다. 그러나 Simulation이 direct sound와 reflection을 계산하려면 <b>Source와 Listener 사이가 막혔는지</b>, ray가 <b>어느 triangle에 충돌했는지</b>, 그 표면의 <b>흡음·산란·투과 특성이 무엇인지</b>를 알아야 합니다. Scene은 mesh와 material을 저장하고, BVH 같은 acceleration structure로 이러한 공간 질의에 답하는 <b>음향 세계 모델</b>입니다. 따라서 실행 흐름에서 Scene이 Simulation보다 먼저 준비됩니다.</p></div>
+          <div class="panel"><h3 style="color:var(--cyan)">Foundation은 실행 단계가 아닌데 왜 가장 앞에서 배우는가?</h3><p>Foundation은 소리가 차례로 통과하는 pipeline stage가 아니라 모든 stage가 재사용하는 코드 기반입니다. 예를 들어 <code>Vector</code>는 Scene의 ray 계산과 HRTF 방향 계산에 공통으로 쓰이고, <code>ThreadPool</code>은 Reflection과 Baking 작업을 병렬화하며, <code>TripleBuffer</code>는 Simulation thread가 만든 FIR을 Audio thread에 안전하게 넘깁니다. 즉 <b>실행 순서에는 끼지 않지만 이후 코드를 읽기 위한 공통 어휘</b>이므로 문서 학습 순서에서는 먼저 소개합니다.</p></div>
+        </div>
+        <div class="callout"><b>모든 파일을 찾을 때:</b> 메인에서는 실행 의존성만 이해하고, <a href="docs/core/core_source_catalog.html">Core Source Tree</a>에서 대분류 → 중분류 → 모듈 → <code>.h/.cpp</code>로 내려가세요. 각 모듈은 독립 상세 페이지를 가집니다.</div>
+      </section>
+
+      <section id="reference">
+        <div class="section-head">
+          <div class="section-num">04</div>
+          <div><h2>기능별 코드 흐름과 클래스 레퍼런스</h2><p class="section-intro">왼쪽에서 기능을 선택하면 실행 순서, 핵심 클래스, 중요한 메서드와 실제 Steam Audio 소스 링크를 한곳에서 볼 수 있습니다.</p></div>
+        </div>
+        <div class="reference-shell">
+          <div class="reference-tabs" id="referenceTabs" role="tablist" aria-label="Steam Audio 기능 선택"></div>
+          <div class="reference-content" id="referenceContent" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section id="orchestration">
+        <div class="section-head">
+          <div class="section-num">05</div>
+          <div><h2>Thread와 데이터 전달</h2><p class="section-intro"><code>SimulationManager</code>는 세 simulation을 묶고 무거운 계산 결과를 audio thread에 전달합니다.</p></div>
+        </div>
+
+        <div class="thread-flow">
+          <article class="thread" style="--thread-color:var(--blue)"><h3>Game / Integration</h3><div class="thread-step">listener와 source input 갱신</div><div class="thread-step">Scene, Source, Probe 목록 변경</div><div class="thread-step"><code>commit()</code>으로 snapshot 확정</div><div class="thread-step"><code>getOutputs()</code>로 결과 handle 획득</div></article>
+          <article class="thread" style="--thread-color:var(--purple)"><h3>Simulation Worker</h3><div class="thread-step">Direct / Reflection / Pathing 실행</div><div class="thread-step">EnergyField 누적과 IR 복원</div><div class="thread-step">IR을 overlap-save FIR로 partition</div><div class="thread-step">TripleBuffer write → share</div></article>
+          <article class="thread" style="--thread-color:var(--green)"><h3>Audio</h3><div class="thread-step">새 FIR이 있으면 read buffer 교체</div><div class="thread-step">Direct / Indirect / Path Effect 적용</div><div class="thread-step">HRTF 또는 speaker decode</div><div class="thread-step">남은 reverb/delay tail 처리</div></article>
+        </div>
+
+        <div class="callout"><b><code>commit()</code>의 의미:</b> 단순히 “GPU에 데이터를 보낸다”가 아니라, 작성 중인 상태와 simulation이 읽을 상태를 분리하는 synchronization boundary입니다. Scene, Source, Probe subsystem에서 유사한 패턴이 반복됩니다.</div>
+      </section>
+
+      <section id="backend">
+        <div class="section-head">
+          <div class="section-num">06</div>
+          <div><h2>Backend는 어느 단계에 붙는가</h2><p class="section-intro">Backend는 별도 기능이 아니라 특정 단계의 대체 구현입니다.</p></div>
+        </div>
+        <div class="panel" style="overflow-x:auto">
+          <table style="width:100%;border-collapse:collapse;min-width:720px">
+            <thead><tr><th style="text-align:left;padding:12px;border-bottom:1px solid var(--border);color:var(--faint)">Backend</th><th style="text-align:left;padding:12px;border-bottom:1px solid var(--border);color:var(--faint)">대체하는 단계</th><th style="text-align:left;padding:12px;border-bottom:1px solid var(--border);color:var(--faint)">대표 파일</th><th style="text-align:left;padding:12px;border-bottom:1px solid var(--border);color:var(--faint)">확인 포인트</th></tr></thead>
+            <tbody>
+              <tr><td style="padding:12px;border-bottom:1px solid var(--border)">Built-in CPU</td><td style="padding:12px;border-bottom:1px solid var(--border)">Scene / Reflection / Reconstruction</td><td style="padding:12px;border-bottom:1px solid var(--border)"><code>bvh</code> <code>scene</code> <code>reflection_simulator</code></td><td style="padding:12px;border-bottom:1px solid var(--border);color:var(--muted)">모든 platform의 기준 구현</td></tr>
+              <tr><td style="padding:12px;border-bottom:1px solid var(--border)">Embree</td><td style="padding:12px;border-bottom:1px solid var(--border)">CPU Ray Tracing</td><td style="padding:12px;border-bottom:1px solid var(--border)"><code>embree_*</code> <code>.ispc</code></td><td style="padding:12px;border-bottom:1px solid var(--border);color:var(--muted)">scene과 reflection 양쪽 구현 확인</td></tr>
+              <tr><td style="padding:12px;border-bottom:1px solid var(--border)">Radeon Rays</td><td style="padding:12px;border-bottom:1px solid var(--border)">GPU Ray Tracing</td><td style="padding:12px;border-bottom:1px solid var(--border)"><code>radeonrays_*</code> <code>.cl</code></td><td style="padding:12px;border-bottom:1px solid var(--border);color:var(--muted)">OpenCL resource와 함께 사용</td></tr>
+              <tr><td style="padding:12px;border-bottom:1px solid var(--border)">OpenCL</td><td style="padding:12px;border-bottom:1px solid var(--border)">EnergyField / IR / Reconstruction</td><td style="padding:12px;border-bottom:1px solid var(--border)"><code>opencl_*</code></td><td style="padding:12px;border-bottom:1px solid var(--border);color:var(--muted)">host-device copy 경계 확인</td></tr>
+              <tr><td style="padding:12px">TrueAudio Next</td><td style="padding:12px">GPU Convolution</td><td style="padding:12px"><code>tan_device</code> <code>tan_convolution_effect</code></td><td style="padding:12px;color:var(--muted)">Radeon Rays와 목적이 다름</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="roadmap">
+        <div class="section-head">
+          <div class="section-num">07</div>
+          <div><h2>추천 소스 읽기 순서</h2><p class="section-intro">Direct Sound로 가장 짧은 end-to-end 경로를 익힌 뒤 Reflection과 Baking으로 확장합니다.</p></div>
+        </div>
+        <div class="roadmap">
+          <article class="study-card"><h3>API 사용 흐름</h3><p>객체 생성과 수명, Settings/Params 패턴부터 확인합니다.</p><span class="path">guide.rst → phonon.h → api_context.cpp</span></article>
+          <article class="study-card"><h3>Geometry와 Direct</h3><p>Scene ray query가 감쇠값과 실제 gain/EQ가 되는 최단 경로입니다.</p><span class="path">mesh → bvh → scene → direct_simulator → direct_effect</span></article>
+          <article class="study-card"><h3>Spatial Rendering</h3><p>AudioBuffer가 speaker 또는 headphone channel로 변환되는 과정을 봅니다.</p><span class="path">audio_buffer → panning → hrtf_database → binaural</span></article>
+          <article class="study-card"><h3>Reflection Pipeline</h3><p>통계적 ray 결과가 convolution 가능한 IR로 바뀌는 핵심 단계입니다.</p><span class="path">reflection_simulator → energy_field → reconstructor → IR → convolution</span></article>
+          <article class="study-card"><h3>Probe와 Pathing</h3><p>Offline 계산과 runtime neighborhood lookup, A* 탐색을 연결합니다.</p><span class="path">probe_* → reflection_baker → path_visibility → path_finder → path_effect</span></article>
+          <article class="study-card"><h3>Optimization</h3><p>같은 interface가 CPU/GPU 구현으로 어떻게 교체되는지 비교합니다.</p><span class="path">factory → job_graph → SIMD → Embree / Radeon Rays / TAN</span></article>
+        </div>
+      </section>
+
+      <section id="resources">
+        <div class="section-head">
+          <div class="section-num">08</div>
+          <div><h2>더 공부할 곳</h2><p class="section-intro">설명 문서, 실제 코드, 검증 프로그램을 목적에 맞게 선택합니다.</p></div>
+        </div>
+        <div class="resources">
+          <a class="resource" href="docs/core/core_source_catalog.html"><b>Core Source Catalog</b><span><code>core/src/core</code>의 모든 .h/.cpp 역할과 원본 링크를 검색합니다.</span></a>
+          <a class="resource" href="docs/core/core_bvh.html"><b>초보자용 상세 모듈 문서</b><span>BVH, SimulationManager, Direct, Reflections, Probes, Pathing, Spatial Audio를 그림과 함께 읽습니다.</span></a>
+          <a class="resource" href="https://valvesoftware.github.io/steam-audio/doc/capi/index.html" target="_blank" rel="noreferrer"><b>Official C API Docs</b><span>기능의 public contract와 사용 순서를 먼저 확인합니다.</span></a>
+          <a class="resource" href="https://deepwiki.com/ValveSoftware/steam-audio" target="_blank" rel="noreferrer"><b>DeepWiki</b><span>Core Architecture, Simulation Engine, Audio Effects의 보조 설명입니다.</span></a>
+          <a class="resource" href="https://github.com/ValveSoftware/steam-audio/tree/master/core/src/core" target="_blank" rel="noreferrer"><b>Valve Source</b><span>최종 판단은 현재 local source 및 원본 코드를 기준으로 합니다.</span></a>
+          <div class="resource"><b><code>core/doc/*.rst</code></b><span>Context, Scene, Simulation, HRTF, Probe 등 기능별 공식 원문입니다.</span></div>
+          <div class="resource"><b><code>core/src/test</code></b><span>작은 단위의 수학적·구조적 정답과 edge case를 확인합니다.</span></div>
+          <div class="resource"><b><code>itest / benchmark</code></b><span>시각화·청취 결과와 설정별 실행 비용을 확인합니다.</span></div>
+        </div>
+        <div class="callout"><b>버전 주의:</b> DeepWiki의 인덱싱 커밋과 현재 local source가 다를 수 있습니다. 설명이 충돌하면 <code>core/src/core/CMakeLists.txt</code>, 실제 구현, unit test 순으로 판단하는 것이 안전합니다.</div>
+      </section>
+
+      <footer class="footer">Steam Audio Core Architecture Guide · local source <code>ecce9cb</code> 기준 · standalone HTML · CSS와 JavaScript는 이 파일 내부에만 포함</footer>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const savedTheme = localStorage.getItem("steam-audio-core-theme");
+      if (savedTheme === "light" || savedTheme === "dark") root.dataset.theme = savedTheme;
+
+      document.getElementById("themeToggle").addEventListener("click", () => {
+        root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+        localStorage.setItem("steam-audio-core-theme", root.dataset.theme);
+      });
+
+      const topics = {
+        api: {
+          label: "Public API", color: "var(--blue)", kicker: "C ABI → internal C++",
+          title: "Public API와 객체 수명",
+          intro: "외부 엔진이 보는 opaque C handle을 내부 C++ 객체에 연결합니다. API 계층은 입력 검증과 형 변환을 담당하고 실제 계산은 Core 객체에 위임합니다.",
+          flow: ["iplContextCreate", "CContext", "iplSimulatorCreate", "CSimulator", "SimulationManager"],
+          notes: [
+            { title: "왜 C ABI인가?", body: "Unity, Unreal, FMOD, Wwise처럼 서로 다른 언어와 런타임이 동일한 바이너리를 안정적으로 호출할 수 있습니다. STL과 C++ ABI는 public boundary 밖으로 노출하지 않습니다." },
+            { title: "읽을 때 주의", body: "<code>api_*.cpp</code>는 알고리즘 구현이 아니라 변환·검증·수명 관리가 중심입니다. 실제 처리는 각 wrapper의 <code>mHandle</code>이 가리키는 내부 클래스에서 이어서 읽습니다." }
+          ],
+          classes: [
+            { name: "CContext", role: "라이브러리 전역 서비스와 callback을 소유하는 public Context wrapper", io: "입력: <code>IPLContextSettings</code> · 출력: allocator, logger, API 객체 factory", methods: ["CContext(IPLContextSettings*)", "retain() / release()", "createScene() / createSimulator() 계열"], why: "모든 public 객체 생성의 공통 루트입니다. 사용자가 제공한 allocation/log callback을 내부 구현에 전달하고 ABI 경계를 유지합니다.", sources: ["api_context.h", "api_context.cpp", "context.h", "context.cpp"] },
+            { name: "CScene", role: "<code>IPLScene</code> handle과 내부 <code>IScene</code> 구현을 연결", io: "입력: scene settings와 mesh handle · 출력: ray query 가능한 scene handle", methods: ["commit()", "createStaticMesh()", "createInstancedMesh()", "save()"], why: "Public 자료형을 <code>Vector3f</code>, <code>Triangle</code>, <code>Material</code>로 바꾸고, 선택한 scene backend의 공통 interface만 외부에 노출합니다.", sources: ["api_scene.h", "api_scene.cpp", "scene.h", "scene_factory.cpp"] },
+            { name: "CSimulator", role: "Simulation C API의 façade. 모든 실행을 <code>SimulationManager</code>로 위임", io: "입력: <code>IPLSimulationSettings</code>, shared inputs · 출력: source별 simulation output", methods: ["setScene()", "setSharedInputs()", "commit()", "runDirect()", "runReflections()", "runPathing()"], why: "외부 API 호출과 내부 orchestration을 분리합니다. 플래그별 입력은 변환한 뒤 manager에 저장하고 실제 계산 진입점을 명확히 유지합니다.", sources: ["api_simulator.h", "api_simulator.cpp", "simulation_manager.h", "simulation_manager.cpp"] },
+            { name: "CSource", role: "한 sound source의 입력과 결과를 보관하는 public wrapper", io: "입력: source별 위치·directivity·simulation flags · 출력: direct/reflection/pathing 결과", methods: ["add() / remove()", "setInputs()", "getOutputs()"], why: "Shared listener/scene 상태와 source별 상태를 분리합니다. 내부 <code>SimulationData</code>를 통해 simulation thread와 integration thread의 데이터 교환 지점을 만듭니다.", sources: ["api_simulator.h", "api_simulator.cpp", "simulation_data.h", "simulation_data.cpp"] }
+          ],
+          files: ["phonon.h", "phonon_interfaces.h", "api_context.h", "api_context.cpp", "api_scene.h", "api_scene.cpp", "api_simulator.h", "api_simulator.cpp", "api_validation_layer.cpp", "context.h", "context.cpp"]
+        },
+        foundation: {
+          label: "Foundation", color: "var(--cyan)", kicker: "Math · container · concurrency",
+          title: "수학, 컨테이너와 스레드 기반",
+          intro: "Simulation과 DSP가 공유하는 좌표·행렬·메모리·job 시스템입니다. 성능에 민감한 코드가 상위 알고리즘에서 단순한 타입처럼 보이도록 감춥니다.",
+          flow: ["Vector / Matrix", "Array / Stack", "JobGraph", "ThreadPool", "TripleBuffer"],
+          notes: [
+            { title: "자료 배치가 중요한 이유", body: "Ray와 audio sample은 대량으로 반복 처리됩니다. 연속 메모리와 SIMD 친화적 타입을 사용하면 cache miss와 scalar instruction 수를 줄일 수 있습니다." },
+            { title: "동시성 경계", body: "Worker thread는 큰 simulation 결과를 만들고 audio thread는 deadline 안에 읽습니다. lock을 오래 잡는 대신 job dependency와 buffer 교환으로 책임을 나눕니다." }
+          ],
+          classes: [
+            { name: "Vector3<T> / Matrix4x4<T>", role: "위치·방향·transform을 표현하는 기본 수학 타입", io: "입력/출력: source, listener, ray, mesh 좌표와 instance transform", methods: ["dot() / cross() / length()", "transformPoint() / transformDirection()", "inverse() / transpose()"], why: "Point와 direction의 변환 규칙, coordinate convention을 한 구현에 모읍니다. InstancedMesh ray transform과 HRTF 방향 계산의 공통 기반입니다.", sources: ["vector.h", "matrix.h", "coordinate_space.h"] },
+            { name: "Array<T>", role: "Core 내부에서 사용하는 연속 메모리 소유 컨테이너", io: "입력: 크기 또는 외부 데이터 · 출력: cache-friendly contiguous storage", methods: ["resize()", "data()", "operator[]"], why: "빈번한 numerical kernel에서 크기와 ownership을 명확하게 하면서 STL 구현 세부 의존을 줄입니다.", sources: ["array.h", "array_math.h", "containers.h"] },
+            { name: "JobGraph", role: "미리 등록된 job 목록을 여러 worker가 나눠 가져가는 실행 큐", io: "입력: <code>JobCallback</code> 목록 · 출력: atomic consumer index로 분배된 병렬 실행", methods: ["addJob()", "processNextJob()", "reset()", "getNumJobs()"], why: "단일 producer가 실행 전에 job을 모두 등록하고 worker들이 lock-free에 가까운 방식으로 다음 index를 가져갑니다. 일반 DAG dependency 시스템은 아니며, Reflection finalize는 마지막 batch job 안에서 호출됩니다.", sources: ["job.h", "job_graph.h", "job_graph.cpp"] },
+            { name: "ThreadPool", role: "고정 worker 집합에서 JobGraph를 실행", io: "입력: job graph · 출력: 완료된 병렬 계산", methods: ["ThreadPool(int)", "process(JobGraph&)", "~ThreadPool()"], why: "매 frame thread 생성 비용을 피하고, 설정된 thread 수 안에서 ray batch를 병렬 처리합니다.", sources: ["thread_pool.h", "thread_pool.cpp"] },
+            { name: "TripleBuffer<T>", role: "writer와 reader가 서로의 활성 데이터를 덮어쓰지 않도록 세 버퍼를 교환", io: "입력: <code>writeBuffer</code>에 작성한 새 FIR · 출력: 안정된 최신 <code>readBuffer</code>", methods: ["initBuffers()", "commitWriteBuffer()", "updateReadBuffer()", "writeBuffer / shareBuffer / readBuffer"], why: "SimulationManager가 write→share를 commit하고, convolution effect가 새 데이터가 있을 때 share→read를 교체합니다. 세 번째 buffer가 두 thread 사이의 대기 공간이 됩니다.", sources: ["triple_buffer.h", "simulation_manager.cpp", "overlap_save_convolution_effect.cpp"] }
+          ],
+          files: ["vector.h", "matrix.h", "quaternion.h", "coordinate_space.h", "array.h", "array_math.h", "containers.h", "stack.h", "float4.h", "float8.h", "sse_float4.h", "avx_float8.h", "neon_float4.h", "job.h", "job_graph.h", "job_graph.cpp", "thread_pool.h", "thread_pool.cpp", "triple_buffer.h"]
+        },
+        scene: {
+          label: "Scene", color: "var(--green)", kicker: "Geometry → acceleration structure",
+          title: "Scene과 Ray Tracing",
+          intro: "Triangle geometry와 material을 ray query 가능한 acceleration structure로 바꿉니다. Direct, Reflections, Pathing은 모두 <code>IScene</code>의 query contract에 의존합니다.",
+          flow: ["Mesh data", "Static / Instanced Mesh", "Scene::commit", "BVH / Backend", "closestHit / anyHit"],
+          notes: [
+            { title: "closestHit vs anyHit", body: "Reflection은 표면 위치·normal·material이 필요하므로 <code>closestHit()</code>을 사용합니다. Occlusion은 하나라도 가로막으면 충분하므로 <code>anyHit()</code>으로 조기 종료합니다." },
+            { title: "commit의 의미", body: "편집 중 목록과 query가 읽는 목록을 분리하고 acceleration structure를 갱신합니다. <code>version()</code>은 manager가 scene 변경을 감지하는 기준이 됩니다." }
+          ],
+          classes: [
+            { name: "IScene", role: "모든 ray tracing backend가 따라야 하는 공통 interface", io: "입력: mesh 변경과 Ray · 출력: <code>Hit</code> 또는 occlusion bool", methods: ["commit() / version()", "closestHit() / anyHit()", "closestHits() / anyHits()", "isOccluded()"], why: "Direct와 Reflection 알고리즘이 Built-in, Embree, Radeon Rays 구현을 구분하지 않게 합니다.", sources: ["scene.h", "scene.cpp"] },
+            { name: "Scene", role: "Built-in CPU scene 구현과 object 목록의 double-buffered 관리", io: "입력: StaticMesh/InstancedMesh · 출력: CPU BVH query", methods: ["addStaticMesh() / removeStaticMesh()", "addInstancedMesh() / removeInstancedMesh()", "commit()", "closestHit() / anyHit()"], why: "변경 사항을 모아 commit 시점에 읽기 snapshot으로 교체합니다. integration 변경과 simulation query가 같은 list를 동시에 만지는 일을 피합니다.", sources: ["scene.h", "scene.cpp"] },
+            { name: "StaticMesh", role: "고유 vertex/triangle/material을 소유하는 scene object", io: "입력: vertices, triangles, material indices · 출력: mesh-local ray hit", methods: ["closestHit() / anyHit()", "serialize()", "setMaterial()"], why: "Geometry와 material association을 한 객체에 묶고 mesh 단위 BVH를 재사용합니다.", sources: ["static_mesh.h", "static_mesh.cpp", "mesh.h", "mesh.cpp"] },
+            { name: "InstancedMesh", role: "Sub-scene geometry를 복제하지 않고 transform만 다른 instance로 배치", io: "입력: shared sub-scene + Matrix4x4f · 출력: world-space hit", methods: ["updateTransform()", "closestHit() / anyHit()", "subScene()"], why: "동일 건물 조각이나 prop을 복제 저장하지 않습니다. World ray를 inverse transform해 sub-scene에서 검사한 뒤 hit를 되돌립니다.", sources: ["instanced_mesh.h", "instanced_mesh.cpp"] },
+            { name: "BVH", role: "Triangle/box 후보를 빠르게 줄이는 계층형 acceleration structure", io: "입력: primitive bounds · 출력: ray와 겹칠 가능성이 있는 primitive 후보", methods: ["build()", "closestHit()", "anyHit()"], why: "모든 triangle을 순회하는 O(N) 비용 대신 공간 계층을 따라 필요한 노드만 방문합니다.", sources: ["bvh.h", "bvh.cpp", "box.h", "triangle.h", "ray.h", "hit.h"] }
+          ],
+          files: ["scene.h", "scene.cpp", "scene_factory.h", "scene_factory.cpp", "static_mesh.h", "static_mesh.cpp", "instanced_mesh.h", "instanced_mesh.cpp", "mesh.h", "mesh.cpp", "bvh.h", "bvh.cpp", "ray.h", "hit.h", "triangle.h", "material.h", "custom_scene.h", "custom_scene.cpp"]
+        },
+        direct: {
+          label: "Direct", color: "var(--blue)", kicker: "Shortest end-to-end path",
+          title: "Direct Sound: 계산에서 PCM 적용까지",
+          intro: "Source와 listener 사이 한 경로의 거리 감쇠, 공기 흡수, 지향성, occlusion, transmission과 delay를 계산하고 AudioBuffer에 gain/EQ/delay로 적용합니다.",
+          flow: ["SimulationData inputs", "DirectSimulator::simulate", "DirectSoundPath", "DirectEffect::apply", "AudioBuffer"],
+          notes: [
+            { title: "Simulation 단계", body: "Geometry query와 음향 모델을 사용해 scalar gain, 3-band EQ, delay를 계산합니다. 아직 PCM sample을 건드리지 않습니다." },
+            { title: "Effect 단계", body: "<code>DirectEffect</code>가 flags에 따라 gain과 EQ를 합성합니다. EQ가 불필요하면 GainEffect만 사용해 filter 비용과 phase 변화를 피합니다." }
+          ],
+          classes: [
+            { name: "DirectSimulator", role: "직접음의 물리 파라미터를 계산", io: "입력: Scene, source/listener 좌표, directivity, flags · 출력: <code>DirectSoundPath</code>", methods: ["simulate()", "directPathDelay()", "raycastOcclusion()", "volumetricOcclusion()", "transmission()"], why: "Ray query와 acoustic model을 audio DSP에서 분리합니다. Volumetric occlusion은 여러 sample ray의 가시성을 평균해 점 source보다 부드러운 차폐 변화를 만듭니다.", sources: ["direct_simulator.h", "direct_simulator.cpp"] },
+            { name: "DirectSoundPath", role: "Direct simulation과 DSP 사이의 값 객체", io: "포함: distance attenuation, 3-band air absorption/transmission, directivity, occlusion, delay", methods: ["구조체 필드로 결과 전달", "Audio thread가 읽는 immutable-style snapshot"], why: "Simulation의 실행 주기와 audio frame 주기를 분리하고, 효과가 scene을 다시 query하지 않게 합니다.", sources: ["direct_simulator.h", "simulation_data.h"] },
+            { name: "DirectEffect", role: "DirectSoundPath를 PCM gain, EQ, delay로 적용", io: "입력: mono/multichannel AudioBuffer + DirectEffectParams · 출력: processed AudioBuffer", methods: ["apply()", "calculateGainAndEQ()", "reset()", "tail()"], why: "여러 scalar 항을 한 gain으로, band별 항을 한 EQ curve로 결합합니다. flags로 필요한 연산만 활성화합니다.", sources: ["direct_effect.h", "direct_effect.cpp"] },
+            { name: "GainEffect / EQEffect / DelayEffect", role: "DirectEffect가 조합하는 작은 DSP building block", io: "입력: sample frame + gain/coefficients/delay · 출력: 변환된 frame", methods: ["apply()", "reset()", "tail()"], why: "각 처리의 상태와 tail을 독립 관리하고 다른 effect에서도 재사용합니다. Delay buffer와 IIR state는 생성 시 확보해 callback 중 allocation을 피합니다.", sources: ["gain_effect.h", "gain_effect.cpp", "eq_effect.h", "eq_effect.cpp", "delay_effect.h", "delay_effect.cpp"] }
+          ],
+          files: ["propagation_medium.h", "distance_attenuation.h", "distance_attenuation.cpp", "air_absorption.h", "air_absorption.cpp", "directivity.h", "directivity.cpp", "direct_simulator.h", "direct_simulator.cpp", "direct_effect.h", "direct_effect.cpp", "gain_effect.h", "gain_effect.cpp", "eq_effect.h", "eq_effect.cpp", "delay_effect.h", "delay_effect.cpp"]
+        },
+        reflections: {
+          label: "Reflections", color: "var(--purple)", kicker: "Rays → statistics → impulse response → convolution",
+          title: "Reflections와 Reverb 전체 코드 흐름",
+          intro: "가장 긴 파이프라인입니다. Monte Carlo ray tracing 결과를 시간·주파수·방향별 EnergyField로 누적하고, 이를 ImpulseResponse로 복원한 뒤 partitioned convolution 또는 parametric reverb로 PCM에 적용합니다.",
+          flow: ["simulateIndirect", "ReflectionSimulator", "EnergyField", "Reconstructor → IR", "FIR partition", "IndirectEffect"],
+          notes: [
+            { title: "상세 실행 순서", body: "<code>SimulationManager::simulateIndirect()</code> → real-time 또는 baked reflection 선택 → EnergyField 누적 → 필요 시 device→host copy → IR reconstruction → reverb/hybrid parameter 추정 → FIR partition → source output에 publish 순서입니다." },
+            { title: "왜 EnergyField를 거치는가?", body: "개별 ray path를 그대로 audio로 재생하지 않고 time bin × frequency band × SH direction의 에너지 통계로 압축합니다. 여러 frame을 누적해 Monte Carlo variance를 줄이고 renderer 종류와 simulation을 분리합니다." },
+            { title: "Convolution과 Reverb", body: "Convolution은 복원된 IR을 사용해 early reflection 구조를 보존하지만 비용이 큽니다. Parametric reverb는 decay parameter로 late field를 저렴하게 근사하고, Hybrid는 두 방식을 구간별로 결합합니다." },
+            { title: "중요한 성능 경계", body: "Ray tracing, reconstruction, FIR partition은 audio callback 밖에서 수행합니다. Audio thread에는 이미 partition된 FIR과 effect parameter만 전달합니다." }
+          ],
+          classes: [
+            { name: "SimulationManager", role: "Reflection pipeline의 orchestration과 backend/resource 선택", io: "입력: shared listener/scene, source별 inputs · 출력: source별 reflection outputs와 partitioned IR", methods: ["simulateIndirect()", "simulateRealTimeReflections()", "accumulateEnergyFields()", "lookupBakedReflections()", "reconstructImpulseResponses()", "partitionImpulseResponses()"], why: "Real-time/baked, CPU/GPU, convolution/reverb/hybrid 조합을 하위 클래스의 공통 contract로 묶고 실행 순서를 한곳에서 보장합니다.", sources: ["simulation_manager.h", "simulation_manager.cpp", "simulation_data.h", "simulation_data.cpp"] },
+            { name: "IReflectionSimulator / ReflectionSimulator", role: "Scene에서 sound energy transport를 Monte Carlo ray로 추정", io: "입력: scene, source/listener, rays, bounces, duration, order · 출력: source별 EnergyField", methods: ["simulate()", "simulateJob()", "trace()", "shade()", "bounce()", "finalizeJob()"], why: "각 ray의 bounce마다 material absorption/scattering과 거리/공기 감쇠를 적용합니다. ThreadState로 worker별 임시 누적 공간을 분리한 뒤 finalize에서 합쳐 contention을 줄입니다.", sources: ["reflection_simulator.h", "reflection_simulator.cpp"] },
+            { name: "EnergyField", role: "반사 에너지를 time × frequency × direction(SH)으로 저장", io: "입력: ray contribution · 출력: reconstruction/reverb estimation용 통계", methods: ["operator[] / data() / flatData()", "reset()", "add() / scale() / scaleAccumulate()", "serialize()"], why: "많은 path를 고정 크기 통계로 압축하고 frame 간 누적을 가능하게 합니다. 방향 정보는 Ambisonics와 호환되는 SH coefficient로 유지합니다.", sources: ["energy_field.h", "energy_field.cpp", "energy_field_factory.h", "energy_field_factory.cpp"] },
+            { name: "IReconstructor / Reconstructor", role: "EnergyField를 시간 영역 ImpulseResponse로 복원", io: "입력: EnergyField, distance correction, reconstruction settings · 출력: ImpulseResponse", methods: ["reconstruct()", "Reconstructor(maxDuration, maxOrder, samplingRate)"], why: "에너지 통계에서 band-limited noise carrier를 합성해 convolution 가능한 waveform으로 바꿉니다. Simulation representation과 renderer representation의 경계입니다.", sources: ["reconstructor.h", "reconstructor.cpp", "reconstructor_factory.h", "reconstructor_factory.cpp"] },
+            { name: "ImpulseResponse", role: "채널별 시간 영역 IR storage", io: "입력: reconstructed samples · 출력: partitioner, convolution, TAN upload", methods: ["numChannels()", "numSamples()", "operator[]", "reset()"], why: "Duration, sampling rate, Ambisonics order에서 정해지는 크기를 명시적으로 소유해 backend와 DSP 사이의 공통 포맷을 제공합니다.", sources: ["impulse_response.h", "impulse_response.cpp", "impulse_response_factory.h", "impulse_response_factory.cpp"] },
+            { name: "OverlapSavePartitioner / OverlapSaveFIR", role: "긴 IR을 audio frame 크기의 FFT convolution partition으로 변환", io: "입력: ImpulseResponse · 출력: frequency-domain FIR blocks", methods: ["OverlapSavePartitioner::partition()", "OverlapSaveFIR::numBlocks()", "OverlapSaveFIR::data()", "OverlapSaveFIR::reset()"], why: "전체 IR을 매 sample 직접 convolution하지 않고 작은 block 단위 FFT로 처리해 긴 reverb의 비용을 제어합니다.", sources: ["overlap_save_convolution_effect.h", "overlap_save_convolution_effect.cpp"] },
+            { name: "IndirectEffect / IndirectMixer", role: "Partitioned IR 또는 reverb parameter를 실제 PCM에 적용", io: "입력: source AudioBuffer + reflection output · 출력: indirect audio 또는 shared mixer", methods: ["apply()", "tail()", "numTailSamplesRemaining()", "IndirectMixer::apply()"], why: "Source별 convolution state와 여러 source를 합치는 mixer를 분리합니다. 입력이 끝난 뒤에도 IR 길이만큼 남는 tail을 명시적으로 처리합니다.", sources: ["indirect_effect.h", "indirect_effect.cpp", "reverb_effect.h", "reverb_effect.cpp", "hybrid_reverb_effect.h", "hybrid_reverb_effect.cpp"] }
+          ],
+          files: ["simulation_manager.h", "simulation_manager.cpp", "reflection_simulator.h", "reflection_simulator.cpp", "reflection_simulator_factory.h", "reflection_simulator_factory.cpp", "energy_field.h", "energy_field.cpp", "energy_field_factory.h", "energy_field_factory.cpp", "reconstructor.h", "reconstructor.cpp", "reconstructor_factory.h", "reconstructor_factory.cpp", "impulse_response.h", "impulse_response.cpp", "reverb_estimator.h", "reverb_estimator.cpp", "hybrid_reverb_estimator.h", "hybrid_reverb_estimator.cpp", "overlap_save_convolution_effect.h", "overlap_save_convolution_effect.cpp", "indirect_effect.h", "indirect_effect.cpp", "reverb_effect.h", "reverb_effect.cpp", "hybrid_reverb_effect.h", "hybrid_reverb_effect.cpp"]
+        },
+        probes: {
+          label: "Probes & Baking", color: "var(--yellow)", kicker: "Offline cost → runtime lookup",
+          title: "Probe와 Baking 데이터 흐름",
+          intro: "공간을 probe sample로 이산화하고 비싼 reflection/path visibility 계산을 저장합니다. Runtime은 주변 probe를 찾아 가중치를 계산하고 baked data를 보간합니다.",
+          flow: ["ProbeGenerator", "ProbeBatch", "Bake task", "Serialized data", "ProbeNeighborhood lookup"],
+          notes: [
+            { title: "Trade-off", body: "Probe 간격을 줄이면 공간 변화는 잘 잡지만 bake 시간과 저장 크기가 증가합니다. Runtime 결과는 probe 위치에서 정확하고 그 사이는 interpolation입니다." },
+            { title: "두 종류의 bake", body: "Reflection bake는 probe/source 영역별 EnergyField를 저장하고, Pathing bake는 probe 사이 visibility graph를 저장합니다. 둘은 같은 probe 위치를 쓰지만 runtime 소비 방식이 다릅니다." }
+          ],
+          classes: [
+            { name: "ProbeGenerator / ProbeArray", role: "Scene 안에 probe 위치를 생성", io: "입력: scene, generation settings, spacing/height · 출력: ProbeArray", methods: ["generateProbes()", "generateCentroidProbe()", "generateUniformFloorProbes()", "computeFloorProbesBelow()"], why: "Geometry와 용도에 맞춰 sampling 위치를 일관되게 만들고 authoring 단계의 반복 가능한 입력을 제공합니다.", sources: ["probe_generator.h", "probe_generator.cpp", "probe.h"] },
+            { name: "ProbeBatch", role: "Probe와 baked data layer를 함께 소유·직렬화", io: "입력: ProbeArray + baked data · 출력: runtime-searchable probe collection", methods: ["addProbe()", "commit()", "addData() / removeData()", "serialize()"], why: "위치, neighborhood index, reflection/path data를 하나의 배포 단위로 묶습니다.", sources: ["probe_batch.h", "probe_batch.cpp", "probe_data.h"] },
+            { name: "ProbeManager", role: "여러 ProbeBatch를 합쳐 runtime 영향 probe를 검색", io: "입력: query point, scene, influence radius · 출력: ProbeNeighborhood", methods: ["addProbeBatch() / removeProbeBatch()", "commit()", "getInfluencingProbes()"], why: "여러 level chunk나 streaming batch를 한 query interface로 묶고, simulation manager가 batch 구성을 직접 알 필요 없게 합니다.", sources: ["probe_manager.h", "probe_manager.cpp", "probe_tree.h", "probe_tree.cpp"] },
+            { name: "ProbeNeighborhood", role: "한 위치에 영향을 주는 probe index와 interpolation weight 집합", io: "입력: point와 후보 probes · 출력: occlusion 검증된 weighted neighbors", methods: ["calcWeights()", "checkOcclusion()", "findNearest()", "getProbe()"], why: "단순 거리만 쓰면 벽 반대편 probe가 섞일 수 있으므로 scene occlusion을 확인하고 유효 weight를 다시 정규화합니다.", sources: ["probe_batch.h", "probe_manager.cpp"] },
+            { name: "ReflectionBaker / BakedReflectionSimulator", role: "Offline EnergyField 생성과 runtime baked lookup", io: "입력: scene, probes, bake identifier · 출력: BakedReflectionsData 또는 interpolated EnergyField/Reverb", methods: ["ReflectionBaker::bake() / cancel()", "findUniqueProbeBatches()", "lookupEnergyField()", "lookupReverb()"], why: "비싼 ray simulation을 배포 전으로 옮기고 runtime에는 neighborhood lookup과 interpolation만 남깁니다. <code>BakedReflectionSimulator</code>는 class가 아니라 lookup 함수 namespace입니다.", sources: ["reflection_baker.h", "reflection_baker.cpp", "baked_reflection_data.h", "baked_reflection_data.cpp", "baked_reflection_simulator.h", "baked_reflection_simulator.cpp"] }
+          ],
+          files: ["probe.h", "probe_generator.h", "probe_generator.cpp", "probe_batch.h", "probe_batch.cpp", "probe_data.h", "probe_manager.h", "probe_manager.cpp", "probe_tree.h", "probe_tree.cpp", "octree_probes.h", "octree_probes.cpp", "reflection_baker.h", "reflection_baker.cpp", "baked_reflection_data.h", "baked_reflection_data.cpp", "baked_reflection_simulator.h", "baked_reflection_simulator.cpp"]
+        },
+        pathing: {
+          label: "Pathing", color: "var(--orange)", kicker: "Probe graph → audible portal direction",
+          title: "Pathing: 가시성 그래프와 우회 전파",
+          intro: "직선 경로가 막힌 소리에 대해 baked probe visibility graph에서 우회 경로를 찾습니다. 결과는 거리 비율, 3-band EQ, 도착 방향과 Ambisonics coefficient로 effect에 전달됩니다.",
+          flow: ["Source/listener neighborhoods", "PathFinder (A*)", "Simplify & validate", "SoundPath aggregation", "PathEffect"],
+          notes: [
+            { title: "왜 triangle graph가 아닌가?", body: "Runtime마다 전체 geometry에서 diffraction path를 찾는 대신, 미리 만든 probe visibility graph를 탐색해 search space를 제한합니다." },
+            { title: "무엇을 근사하는가?", body: "Wave equation을 직접 풀지 않습니다. 가시성, path length, segment deviation으로 diffraction attenuation을 근사하고, 첫/마지막 segment로 들려오는 방향을 만듭니다." }
+          ],
+          classes: [
+            { name: "PathFinder", role: "Probe visibility graph에서 A* shortest path를 탐색하고 단순화", io: "입력: source/listener probe, scene, validation flag · 출력: ProbePath", methods: ["findAllShortestPaths()", "findShortestPath()", "simplifyPath()"], why: "Baked graph edge를 활용하되 움직이는 geometry로 무효가 된 segment는 scene query로 검증합니다. Simplify는 불필요한 중간 probe를 제거합니다.", sources: ["path_finder.h", "path_finder.cpp"] },
+            { name: "ProbePath", role: "탐색 결과인 probe index sequence", io: "입력: predecessor chain · 출력: <code>valid</code>, <code>start</code>, <code>end</code>, 중간 <code>nodes</code>", methods: ["reset()", "public valid/start/end/nodes fields"], why: "A*의 내부 graph state에서 최종 probe 순서를 작고 재사용 가능한 값 객체로 전달합니다.", sources: ["path_finder.h", "path_finder.cpp"] },
+            { name: "PathSimulator", role: "여러 source/listener probe 조합의 path를 평가하고 음향 결과로 집계", io: "입력: scene, probe neighborhoods, source/listener · 출력: EQ, SH coeffs, average direction, distance ratio", methods: ["findPaths()", "findPathsFromSourceProbe()", "calcDeviationTerm()", "calcEQForPaths()", "calcAmbisonicsCoeffsForPaths()"], why: "Graph search 결과를 그대로 노출하지 않고 interpolation weight와 deviation attenuation을 반영해 renderer가 바로 쓸 수 있는 파라미터로 축약합니다.", sources: ["path_simulator.h", "path_simulator.cpp"] },
+            { name: "SoundPath", role: "하나의 유효 우회 경로에 필요한 최소 메타데이터", io: "포함: first/last probe, 인접 probe, direct flag, 내부 distance/deviation", methods: ["isValid()", "distance()", "deviation()", "toVirtualSource()"], why: "전체 ProbePath를 계속 보관하지 않고 virtual source와 감쇠를 재구성하는 데 필요한 정보만 압축합니다.", sources: ["path_data.h", "path_data.cpp"] },
+            { name: "PathEffect", role: "Pathing output의 EQ와 방향성을 audio frame에 적용", io: "입력: mono AudioBuffer, EQ, SH coefficients, spatialization mode · 출력: panned/binaural path audio", methods: ["apply()", "reset()", "tail()", "numTailSamplesRemaining()"], why: "소리가 막힌 실제 source 방향이 아니라 문·코너 방향에서 들리도록 spatial renderer와 EQ/delay를 조합합니다.", sources: ["path_effect.h", "path_effect.cpp"] }
+          ],
+          files: ["path_visibility.h", "path_visibility.cpp", "path_finder.h", "path_finder.cpp", "path_data.h", "path_data.cpp", "path_simulator.h", "path_simulator.cpp", "path_effect.h", "path_effect.cpp", "deviation.h", "deviation.cpp"]
+        },
+        spatial: {
+          label: "Spatial DSP", color: "var(--green)", kicker: "PCM → speaker/headphone field",
+          title: "AudioBuffer와 Spatial Rendering",
+          intro: "Simulation 결과를 실제 frame에 적용하고 mono 또는 Ambisonics signal을 speaker layout이나 HRTF 기반 binaural output으로 변환합니다.",
+          flow: ["AudioBuffer input", "Gain / EQ / Convolution", "Panning or HRTF", "Ambisonics decode", "Output channels"],
+          notes: [
+            { title: "Settings와 Params", body: "Settings는 sampling rate, frame size, channel/order처럼 allocation 크기를 결정하므로 생성 시 고정합니다. Params는 direction, interpolation, HRTF처럼 frame마다 바뀌는 값입니다." },
+            { title: "Audio-thread contract", body: "<code>apply()</code>는 deadline이 짧아 동적 allocation, scene query, 긴 lock을 피해야 합니다. 상태가 있는 effect는 <code>reset()</code>과 <code>tail()</code> contract를 함께 가집니다." }
+          ],
+          classes: [
+            { name: "AudioBuffer", role: "Planar channel × sample PCM storage와 기본 buffer 연산", io: "입력/출력: float channel arrays", methods: ["makeSilent()", "downmix()", "mix()", "read() / write()", "numChannels() / numSamples()"], why: "모든 effect가 같은 memory layout과 frame contract를 공유하게 하고 conversion/mixing을 한곳에 모읍니다.", sources: ["audio_buffer.h", "audio_buffer.cpp"] },
+            { name: "HRTFMap / HRTFDatabase", role: "방향별 양 귀 impulse response를 lookup 가능한 형태로 제공", io: "입력: direction, interpolation mode · 출력: left/right HRTF filters", methods: ["nearestHRTF()", "interpolatedHRTF()", "HRTFDatabase::HRTFDatabase()"], why: "SOFA/custom HRTF 로딩과 runtime 방향 보간을 effect에서 분리합니다. Database는 convolution에 맞는 representation을 준비합니다.", sources: ["hrtf_map.h", "hrtf_map.cpp", "hrtf_database.h", "hrtf_database.cpp", "sofa_hrtf_map.h", "sofa_hrtf_map.cpp"] },
+            { name: "BinauralEffect", role: "Mono source를 HRTF convolution으로 stereo headphone output으로 변환", io: "입력: mono AudioBuffer, direction, HRTF · 출력: stereo AudioBuffer", methods: ["apply()", "init()", "reset()", "tail()"], why: "방향이 바뀔 때 HRTF filter를 보간하고 이전 filter와의 전환을 관리해 zipper artifact를 줄입니다.", sources: ["binaural_effect.h", "binaural_effect.cpp"] },
+            { name: "PanningEffect", role: "Source direction을 speaker layout의 channel gain으로 분배", io: "입력: mono AudioBuffer + direction · 출력: speaker-layout AudioBuffer", methods: ["apply()", "PanningEffect(settings)"], why: "Headphone HRTF보다 저렴하고 speaker playback에 직접 대응합니다. Layout 계산과 sample gain 적용을 분리합니다.", sources: ["panning_effect.h", "panning_effect.cpp", "speaker_layout.h", "speaker_layout.cpp"] },
+            { name: "AmbisonicsEncodeEffect", role: "Mono directional source를 spherical harmonic channels로 encode", io: "입력: mono + direction/order · 출력: (order+1)² Ambisonics channels", methods: ["apply()", "reset()"], why: "여러 source를 방향 독립적인 sound field로 합친 뒤 listener orientation에 따라 한 번 decode할 수 있습니다.", sources: ["ambisonics_encode_effect.h", "ambisonics_encode_effect.cpp", "sh.h", "sh.cpp"] },
+            { name: "AmbisonicsDecodeEffect", role: "Ambisonics field를 speaker 또는 binaural output으로 decode", io: "입력: SH channels, orientation/HRTF · 출력: target output channels", methods: ["apply()", "reset()", "tail()"], why: "Simulation이 만든 방향 정보를 playback device에 맞게 마지막 단계에서 해석합니다.", sources: ["ambisonics_decode_effect.h", "ambisonics_decode_effect.cpp", "ambisonics_binaural_effect.h", "ambisonics_binaural_effect.cpp"] }
+          ],
+          files: ["audio_buffer.h", "audio_buffer.cpp", "speaker_layout.h", "speaker_layout.cpp", "panning_effect.h", "panning_effect.cpp", "hrtf_map.h", "hrtf_map.cpp", "hrtf_database.h", "hrtf_database.cpp", "sofa_hrtf_map.h", "sofa_hrtf_map.cpp", "binaural_effect.h", "binaural_effect.cpp", "virtual_surround_effect.h", "virtual_surround_effect.cpp", "sh.h", "sh.cpp", "ambisonics_encode_effect.h", "ambisonics_encode_effect.cpp", "ambisonics_decode_effect.h", "ambisonics_decode_effect.cpp", "ambisonics_binaural_effect.h", "ambisonics_binaural_effect.cpp"]
+        },
+        backend: {
+          label: "Backends", color: "var(--pink)", kicker: "Same contract · different execution device",
+          title: "CPU·GPU Backend 교체 지점",
+          intro: "Backend는 별도의 사용자 기능이 아니라 Scene ray query, Reflection simulation, Reconstruction, Convolution 같은 특정 단계의 대체 구현입니다.",
+          flow: ["Factory + settings", "Interface selection", "CPU / GPU resources", "Backend implementation", "Common result type"],
+          notes: [
+            { title: "선택은 생성 시점", body: "Factory가 enum과 compile option을 보고 concrete implementation을 만듭니다. 상위 알고리즘은 <code>IScene</code>, <code>IReflectionSimulator</code>, <code>IReconstructor</code>만 호출합니다." },
+            { title: "GPU 경계 비용", body: "GPU 계산 자체만 볼 것이 아니라 EnergyField와 IR의 host↔device copy, batch size, synchronization을 함께 봐야 합니다. Manager의 copy 단계가 중요한 이유입니다." }
+          ],
+          classes: [
+            { name: "EmbreeScene", role: "Intel Embree를 사용하는 CPU ray tracing scene", io: "입력: Steam Audio mesh/instance · 출력: IScene-compatible hit results", methods: ["commit()", "closestHit() / anyHit()", "closestHits() / anyHits()"], why: "Built-in BVH 대신 Embree의 optimized traversal을 사용하면서 상위 simulation contract는 유지합니다.", sources: ["embree_scene.h", "embree_scene.cpp", "embree_device.h", "embree_device.cpp"] },
+            { name: "RadeonRaysScene", role: "Radeon Rays/OpenCL을 사용하는 GPU ray tracing scene", io: "입력: device geometry와 ray batches · 출력: hit/occlusion buffers", methods: ["commit()", "closestHits()", "anyHits()"], why: "Ray를 batch로 전송해 GPU throughput을 활용합니다. 단일 ray latency보다 많은 ray의 병렬 처리가 목표입니다.", sources: ["radeonrays_scene.h", "radeonrays_scene.cpp", "radeonrays_device.h", "radeonrays_device.cpp"] },
+            { name: "OpenCLDevice", role: "OpenCL platform/device/context와 convolution·IR update queue의 수명 관리", io: "입력: platform/device 또는 기존 command queue · 출력: shared OpenCL context와 queues", methods: ["context()", "convolutionQueue() / irUpdateQueue()", "paddedSize()", "platformName() / deviceName()"], why: "Radeon Rays, GPU EnergyField, Reconstructor가 동일 device lifetime을 공유하도록 합니다. Buffer 자체는 별도 <code>OpenCLBuffer</code>가 소유합니다.", sources: ["opencl_device.h", "opencl_device.cpp", "opencl_buffer.h", "opencl_buffer.cpp"] },
+            { name: "OpenCLReconstructor", role: "EnergyField→ImpulseResponse reconstruction의 GPU 구현", io: "입력: OpenCLEnergyField · 출력: OpenCLImpulseResponse", methods: ["reconstruct()", "applyIIR()", "combine()"], why: "많은 IR과 sample의 독립 계산을 GPU에서 병렬화합니다. Host DSP로 넘어갈 때 manager의 별도 copy/sync 단계를 함께 확인해야 합니다.", sources: ["opencl_reconstructor.h", "opencl_reconstructor.cpp", "opencl_energy_field.h", "opencl_energy_field.cpp", "opencl_impulse_response.h", "opencl_impulse_response.cpp"] },
+            { name: "TANConvolutionEffect / TANConvolutionMixer", role: "TrueAudio Next 기반 GPU convolution wrapper", io: "입력: audio frame + TAN mixer slot · 출력: mixer에 누적된 indirect audio", methods: ["TANConvolutionEffect::apply()", "tail()", "reset()", "TANConvolutionMixer::apply()"], why: "Radeon Rays의 ray tracing과 목적이 다릅니다. TAN은 이미 만들어진 IR을 PCM에 convolution하는 DSP backend이며 실제 IR 관리는 TAN device/mixer 계층과 함께 읽어야 합니다.", sources: ["tan_convolution_effect.h", "tan_convolution_effect.cpp", "tan_device.h", "tan_device.cpp"] }
+          ],
+          files: ["scene_factory.h", "scene_factory.cpp", "reflection_simulator_factory.h", "reflection_simulator_factory.cpp", "reconstructor_factory.h", "reconstructor_factory.cpp", "embree_device.h", "embree_device.cpp", "embree_scene.h", "embree_scene.cpp", "embree_reflection_simulator.h", "embree_reflection_simulator.cpp", "radeonrays_device.h", "radeonrays_device.cpp", "radeonrays_scene.h", "radeonrays_scene.cpp", "radeonrays_reflection_simulator.h", "radeonrays_reflection_simulator.cpp", "opencl_device.h", "opencl_device.cpp", "opencl_buffer.h", "opencl_buffer.cpp", "opencl_energy_field.h", "opencl_energy_field.cpp", "opencl_reconstructor.h", "opencl_reconstructor.cpp", "tan_device.h", "tan_device.cpp", "tan_convolution_effect.h", "tan_convolution_effect.cpp"]
+        }
+      };
+
+      const modulePage = file => `docs/core/core_${file.replace(/\.(h|cpp|cl|ispc)$/, "")}.html`;
+      const renderSourceLink = file => `<a class="source-link" href="${modulePage(file)}">${file} 상세 문서 →</a>`;
+      const detailPages = {
+        api: "docs/core/core_source_catalog.html",
+        foundation: "docs/core/core_source_catalog.html",
+        scene: "docs/core/core_bvh.html",
+        direct: "docs/core/core_direct_sound.html",
+        reflections: "docs/core/core_reflections.html",
+        probes: "docs/core/core_probes.html",
+        pathing: "docs/core/core_pathing.html",
+        spatial: "docs/core/core_spatial_audio.html",
+        backend: "docs/core/core_source_catalog.html"
+      };
+      const referenceTabs = document.getElementById("referenceTabs");
+      const referenceContent = document.getElementById("referenceContent");
+      let activeTopic = "reflections";
+
+      Object.entries(topics).forEach(([key, topic]) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "reference-tab";
+        button.dataset.topic = key;
+        button.setAttribute("role", "tab");
+        button.textContent = topic.label;
+        referenceTabs.appendChild(button);
+      });
+
+      const renderTopic = key => {
+        const topic = topics[key] || topics.reflections;
+        activeTopic = key in topics ? key : "reflections";
+        document.documentElement.style.setProperty("--topic-color", topic.color);
+        [...referenceTabs.children].forEach(tab => {
+          const selected = tab.dataset.topic === activeTopic;
+          tab.classList.toggle("active", selected);
+          tab.setAttribute("aria-selected", String(selected));
+        });
+        const flow = topic.flow.map((step, index) => `${index ? '<span class="topic-flow-arrow">→</span>' : ''}<div class="topic-flow-step">${step}</div>`).join("");
+        const notes = topic.notes.map(note => `<article class="detail-note"><h4>${note.title}</h4><p>${note.body}</p></article>`).join("");
+        const classes = topic.classes.map((item, index) => `
+          <details class="class-card" ${index === 0 ? "open" : ""}>
+            <summary><span class="class-name">${item.name}</span><span class="class-role">${item.role}</span><span class="class-toggle">＋</span></summary>
+            <div class="class-body">
+              <div><h4>입력과 출력</h4><p>${item.io}</p><h4>왜 이 클래스가 필요한가</h4><p>${item.why}</p></div>
+              <div><h4>먼저 읽을 메서드</h4><ul class="method-list">${item.methods.map(method => `<li><code>${method}</code></li>`).join("")}</ul><div class="source-links">${item.sources.map(renderSourceLink).join("")}</div></div>
+            </div>
+          </details>`).join("");
+        referenceContent.innerHTML = `
+          <article style="--topic-color:${topic.color}">
+            <div class="topic-hero"><div class="topic-kicker">${topic.kicker}</div><h3>${topic.title}</h3><p>${topic.intro}</p><div class="source-links"><a class="source-link" href="${detailPages[activeTopic]}">상세 이론·파일 문서 열기 →</a><a class="source-link" href="docs/core/core_source_catalog.html">전체 .h/.cpp 카탈로그 →</a></div></div>
+            <div class="topic-flow" aria-label="${topic.label} 코드 흐름">${flow}</div>
+            <div class="detail-grid">${notes}</div>
+            <div class="class-heading"><h3>핵심 클래스</h3><span>${topic.classes.length}개 항목 · 펼쳐서 상세 보기</span></div>
+            <div class="class-list">${classes}</div>
+            <div class="source-index"><h3>이 기능의 소스 파일</h3><p>모든 링크는 문서 작성 기준 커밋 <code>ecce9cb</code>에 고정되어 있어 이후 코드가 변경되어도 같은 내용을 확인할 수 있습니다.</p><div class="source-file-grid">${topic.files.map(file => `<a href="${modulePage(file)}">${file}</a>`).join("")}</div></div>
+          </article>`;
+        history.replaceState(null, "", `#reference-${activeTopic}`);
+      };
+
+      referenceTabs.addEventListener("click", event => {
+        const button = event.target.closest("[data-topic]");
+        if (button) renderTopic(button.dataset.topic);
+      });
+
+      const openTopic = key => {
+        renderTopic(key);
+        document.getElementById("reference").scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+
+      document.querySelectorAll(".principle-card[data-topic]").forEach(card => {
+        const activate = () => openTopic(card.dataset.topic);
+        card.addEventListener("click", activate);
+        card.addEventListener("keydown", event => {
+          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); activate(); }
+        });
+      });
+
+      const initialTopic = location.hash.startsWith("#reference-") ? location.hash.slice(11) : "reflections";
+      renderTopic(initialTopic);
+
+      const pageProgress = document.createElement("div");
+      pageProgress.className = "page-progress";
+      pageProgress.setAttribute("aria-hidden", "true");
+      pageProgress.innerHTML = "<span></span>";
+      const pageRail = document.createElement("div");
+      pageRail.className = "page-rail";
+      pageRail.setAttribute("aria-hidden", "true");
+      pageRail.innerHTML = "<span></span>";
+      document.body.append(pageProgress, pageRail);
+      const updatePageProgress = () => {
+        const max = Math.max(1, document.documentElement.scrollHeight - innerHeight);
+        const ratio = Math.max(0, Math.min(1, scrollY / max));
+        pageProgress.firstElementChild.style.width = `${ratio * 100}%`;
+        const height = pageRail.clientHeight;
+        const thumb = Math.max(28, height * Math.min(1, innerHeight / document.documentElement.scrollHeight));
+        pageRail.firstElementChild.style.height = `${thumb}px`;
+        pageRail.firstElementChild.style.transform = `translateY(${ratio * Math.max(0, height - thumb)}px)`;
+      };
+      addEventListener("scroll", updatePageProgress, { passive: true });
+      addEventListener("resize", updatePageProgress);
+      updatePageProgress();
+
+      const links = [...document.querySelectorAll(".nav a")];
+      const sections = links.map(link => document.querySelector(link.getAttribute("href"))).filter(Boolean);
+      const observer = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (!entry.isIntersecting) return;
+          links.forEach(link => link.classList.toggle("active", link.getAttribute("href") === `#${entry.target.id}`));
+        });
+      }, { rootMargin: "-18% 0px -72%", threshold: 0 });
+      sections.forEach(section => observer.observe(section));
+    })();
+  </script>
+</body>
+</html>

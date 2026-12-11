@@ -21,6 +21,7 @@ using namespace ipl;
 
 ITEST(audioengine)
 {
+	setvbuf(stdout, nullptr, _IONBF, 0); // unbuffered so diagnostics show up immediately
 	auto audio = [&](const AudioBuffer& in, AudioBuffer& out)
 	{
 		memcpy(out[0], in[0], out.numSamples() * sizeof(float));

@@ -72,7 +72,9 @@ std::shared_ptr<IScene> loadMesh(shared_ptr<Context> context,
 #endif
 
 #if DEBUG_AUDIO_VS_BAT
-    const std::string dataStr = std::string(getenv("PHONON_MESHES_TEST_DIR"));
+    // Uses PHONON_MESHES_TEST_DIR when set (bat scripts), otherwise falls back to core/data/meshes.
+    const char* envDir = getenv("PHONON_MESHES_TEST_DIR");
+    const std::string dataStr = (envDir && *envDir) ? std::string(envDir) : std::string("F:/GitHub/steam-audio/core/data/meshes/");
 #endif
 
     //std::ifstream mtlfile((std::string{ "/../../data/meshes/" } + materialFileName).c_str());

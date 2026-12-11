@@ -55,6 +55,7 @@ add_executable(phonon_itest
 	itest_bakedindirect.cpp
 	itest_pathing.cpp
 	itest_energycurves.cpp
+	itest_diffraction.cpp
 )
 
 target_link_libraries(phonon_itest PRIVATE core hrtf GLFW::GLFW IMGUI::IMGUI IMPLOT::IMPLOT PortAudio::PortAudio DRWAV::DRWAV)

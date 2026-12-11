@@ -25,21 +25,18 @@
 
 namespace ipl {
 
-//const std::string UIAudioEngine::kAudioClipsDirectory{"../../data/audio/"};
+// Clip directory: PHONON_AUDIO_TEST_DIR when set (bat scripts), otherwise core/data/audio.
+// Independent of DEBUG_AUDIO_VS_* so the same build works on any machine.
+static std::string resolveAudioClipsDirectory()
+{
+	const char* envDir = getenv("PHONON_AUDIO_TEST_DIR");
+	if (envDir && *envDir)
+		return envDir;
 
-#if DEBUG_AUDIO_VS_WORK
-//for VS debug
-const std::string UIAudioEngine::kAudioClipsDirectory{ "F:/GitHub/steam-audio/core/data/audio/" };
-#endif
+	return "F:/GitHub/steam-audio/core/data/audio/";
+}
 
-#if DEBUG_AUDIO_VS_HOME
-//for VS debug
-const std::string UIAudioEngine::kAudioClipsDirectory{ "D:/GitHub/steam-audio/core/data/audio/" };
-#endif
-
-#if DEBUG_AUDIO_VS_BAT
-const std::string UIAudioEngine::kAudioClipsDirectory = std::string(getenv("PHONON_AUDIO_TEST_DIR"));
-#endif
+const std::string UIAudioEngine::kAudioClipsDirectory = resolveAudioClipsDirectory();
 
 //const std::string UIAudioEngine::kAudioClipsDirectory{ "F:/GitHub/steam-audio/core/data/audio/" };
 //const std::string UIAudioEngine::kAudioClipsDirectory = std::string(getenv("PHONON_AUDIO_TEST_DIR"));
@@ -61,6 +58,8 @@ UIAudioEngine::UIAudioEngine(int samplingRate,
 	Pa_Initialize();
 	Pa_OpenDefaultStream(&mStream, 0, 2, paFloat32, samplingRate, frameSize, processAudio, this);
 	Pa_SetStreamFinishedCallback(mStream, onStreamFinished);
+
+	printf("Audio clip directory: [%s]%c", kAudioClipsDirectory.c_str(), 10);
 
 	auto findData = WIN32_FIND_DATAA{};
 	auto findHandle = FindFirstFileA((kAudioClipsDirectory + "*.wav").c_str(), &findData);
